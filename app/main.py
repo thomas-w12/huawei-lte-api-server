@@ -11,7 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import Settings
 from app.errors import RateLimitedError, RouterError
-from app.routes import device, health, network, sms
+from app.routes import device, health, network, sms, system
 from app.service import RouterService
 
 _LOGGER = logging.getLogger(__name__)
@@ -73,6 +73,7 @@ def create_app(settings: Settings | None = None, router_service: RouterService |
     app.include_router(device.router)
     app.include_router(network.router)
     app.include_router(sms.router)
+    app.include_router(system.router)
     return app
 
 

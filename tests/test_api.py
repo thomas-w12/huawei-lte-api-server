@@ -7,14 +7,22 @@ from app.config import Settings
 from app.main import create_app
 from app.schemas import (
     BandsResponse,
+    BasicInfoResponse,
+    CellsResponse,
     ControlResponse,
     DeviceInfoResponse,
+    DialupProfilesResponse,
+    HostResponse,
+    HostsResponse,
     SendSmsResponse,
     SetBandsResponse,
     SignalResponse,
     SmsActionResponse,
     SmsListResponse,
     SmsMessageResponse,
+    StaticArpResponse,
+    WlanInfoResponse,
+    WlanNetworkResponse,
 )
 from app.service import SmsRateLimiter
 
@@ -70,6 +78,59 @@ class FakeRouterService:
 
     def mark_sms_read(self, sms_id):
         return SmsActionResponse(status="marked_read", id=sms_id)
+
+    def get_basic_info(self):
+        return BasicInfoResponse(device_name="FakeCPE", boot_time="2026-01-01 00:00:00")
+
+    def get_cells(self):
+        return CellsResponse(serving_cell_id="014D2307", neighbor_lte=["6300,B20,10,-71dBm"])
+
+    def get_hosts(self):
+        return HostsResponse(hosts=[HostResponse(ip_address="192.168.8.50", mac_address="AA:BB:CC:DD:EE:FF")])
+
+    def get_static_arp(self):
+        return StaticArpResponse(bindings=[])
+
+    def get_dhcp(self):
+        from app.schemas import DhcpResponse
+
+        return DhcpResponse(enabled=True, ip_address="192.168.8.1")
+
+    def get_sim_status(self):
+        from app.schemas import SimStatusResponse
+
+        return SimStatusResponse(sim_state="257")
+
+    def get_time(self):
+        from app.schemas import TimeResponse
+
+        return TimeResponse(sync_status="Synchronized")
+
+    def get_wlan_info(self):
+        return WlanInfoResponse(networks=[WlanNetworkResponse(index=0, ssid="fake-ssid", channel=6)])
+
+    def get_dialup_connection(self):
+        from app.schemas import DialupConnectionResponse
+
+        return DialupConnectionResponse(connect_mode="0", mtu=1500)
+
+    def get_dialup_profiles(self):
+        return DialupProfilesResponse(current_profile=1, profiles=[])
+
+    def get_update_status(self):
+        from app.schemas import UpdateStatusResponse
+
+        return UpdateStatusResponse(total_components=1)
+
+    def get_data_limit(self):
+        from app.schemas import DataLimitResponse
+
+        return DataLimitResponse(start_day=1)
+
+    def get_best_position(self):
+        from app.schemas import BestPositionResponse
+
+        return BestPositionResponse(func_status="0")
 
     def reboot(self):
         return ControlResponse(status="rebooting")
@@ -161,7 +222,7 @@ def test_send_sms_validation_rejects_bad_phone(client):
 def test_device_curated_vs_identifiers(client):
     curated = client.get("/api/v1/device", headers=SMS_APP)
     assert curated.status_code == 200
-    assert curated.json()["imei"] is None
+    assert "imei" not in curated.json()  # identifiers omitted, not null, at this scope
     full = client.get("/api/v1/device/identifiers", headers=ADMIN)
     assert full.json()["imei"] == "123456789012345"
 
@@ -185,6 +246,34 @@ def test_double_bearer_prefix_is_tolerated(client):
     # Paste "Bearer <token>" (with prefix) into Swagger's Authorize box.
     resp = client.get("/api/v1/device/signal", headers={"Authorization": "Bearer Bearer admin-token"})
     assert resp.status_code == 200
+
+
+def test_expanded_read_endpoints_and_scopes(client):
+    # status:read endpoints are available to the monitor token
+    for path in (
+        "/api/v1/device/basic-info",
+        "/api/v1/device/cells",
+        "/api/v1/monitoring/data-limit",
+        "/api/v1/monitoring/best-position",
+        "/api/v1/wlan",
+        "/api/v1/dhcp",
+        "/api/v1/sim/status",
+        "/api/v1/time",
+        "/api/v1/dialup/connection",
+        "/api/v1/dialup/profiles",
+        "/api/v1/system/update-status",
+    ):
+        resp = client.get(path, headers=MONITOR)
+        assert resp.status_code == 200, path
+
+    # hosts / static-arp expose MAC/IP identifiers: admin only
+    assert client.get("/api/v1/hosts", headers=MONITOR).status_code == 403
+    assert client.get("/api/v1/hosts", headers=SMS_APP).status_code == 403
+    resp = client.get("/api/v1/hosts", headers=ADMIN)
+    assert resp.status_code == 200
+    assert resp.json()["hosts"][0]["mac_address"] == "AA:BB:CC:DD:EE:FF"
+    assert client.get("/api/v1/dhcp/static-arp", headers=MONITOR).status_code == 403
+    assert client.get("/api/v1/dhcp/static-arp", headers=ADMIN).status_code == 200
 
 
 def test_ready_requires_auth_and_reports_state(client):

@@ -24,16 +24,34 @@ from app.errors import (
 )
 from app.schemas import (
     BandsResponse,
+    BasicInfoResponse,
+    BestPositionResponse,
+    CellsResponse,
     ControlResponse,
+    DataLimitResponse,
     DeviceInfoResponse,
+    DhcpFeatureSwitchResponse,
+    DhcpResponse,
+    DialupConnectionResponse,
+    DialupProfileResponse,
+    DialupProfilesResponse,
+    HostResponse,
+    HostsResponse,
     NetworkStatusResponse,
     SendSmsResponse,
     SetBandsResponse,
     SignalResponse,
+    SimStatusResponse,
     SmsActionResponse,
     SmsListResponse,
     SmsMessageResponse,
+    StaticArpResponse,
+    TimeResponse,
     TrafficResponse,
+    UpdateStatusResponse,
+    WlanInfoResponse,
+    WlanNetworkResponse,
+    WlanRadioResponse,
     _parse_float_unit,
     _parse_int,
 )
@@ -108,6 +126,34 @@ def _parse_hex_mask(value: object) -> int:
 def _mode_name(raw_value: object) -> str:
     value = str(raw_value)
     return _NETWORK_MODE_NAME_BY_VALUE.get(value, f"mode_{value}")
+
+
+def _bool_str(value: object) -> bool | None:
+    if value is None:
+        return None
+    return str(value).strip() in ("1", "true", "True")
+
+
+def _entries(container: Any, *keys: str) -> list[dict]:
+    """Normalize Huawei's dict-or-list single/plural XML shapes to a list."""
+    cur = container
+    for key in keys:
+        if not isinstance(cur, dict):
+            return []
+        cur = cur.get(key)
+    if cur is None:
+        return []
+    if isinstance(cur, dict):
+        return [cur]
+    if isinstance(cur, list):
+        return [e for e in cur if isinstance(e, dict)]
+    return []
+
+
+def _split_entries(raw: Any) -> list[str]:
+    if not raw:
+        return []
+    return [part.strip() for part in str(raw).split(";") if part.strip()]
 
 
 def _supported_lte_bands(net_mode_list: dict) -> list[int] | None:
@@ -322,6 +368,45 @@ class RouterService:
                 plmn=raw.get("plmn"),
                 mode=raw.get("mode"),
                 carrier_aggregation_bands=raw.get("band"),
+                pci=_parse_int(raw.get("pci")),
+                sc=_parse_int(raw.get("sc")),
+                rscp_dbm=_parse_float_unit(raw.get("rscp")),
+                ecio_db=_parse_float_unit(raw.get("ecio")),
+                ul_bandwidth=raw.get("ulbandwidth"),
+                dl_bandwidth=raw.get("dlbandwidth"),
+                txpower=raw.get("txpower"),
+                tdd=raw.get("tdd"),
+                ul_mcs=raw.get("ul_mcs"),
+                dl_mcs=raw.get("dl_mcs"),
+                earfcn=raw.get("earfcn"),
+                rrc_status=raw.get("rrc_status"),
+                lac=raw.get("lac"),
+                nei_cell_id=raw.get("nei_cellid"),
+                ims=raw.get("ims"),
+                qci=raw.get("qci"),
+                ncgi=raw.get("ncgi"),
+                lte_ul_freq=_parse_int(raw.get("lteulfreq")),
+                lte_dl_freq=_parse_int(raw.get("ltedlfreq")),
+                ul_frequency=raw.get("ulfrequency"),
+                dl_frequency=raw.get("dlfrequency"),
+                transmode=raw.get("transmode"),
+                enodeb_id=raw.get("enodeb_id"),
+                cqi0=_parse_int(raw.get("cqi0")),
+                cqi1=_parse_int(raw.get("cqi1")),
+                scc_pci=_parse_int(raw.get("scc_pci")),
+                nr_ul_bandwidth=raw.get("nrulbandwidth"),
+                nr_dl_bandwidth=raw.get("nrdlbandwidth"),
+                nr_ul_mcs=raw.get("nrulmcs"),
+                nr_dl_mcs=raw.get("nrdlmcs"),
+                nr_txpower=raw.get("nrtxpower"),
+                nr_earfcn=raw.get("nrearfcn"),
+                nr_sinr_db=_parse_float_unit(raw.get("nrsinr")),
+                nr_rsrp_dbm=_parse_float_unit(raw.get("nrrsrp")),
+                nr_rssi_dbm=_parse_float_unit(raw.get("nrrssi")),
+                nr_rsrq_db=_parse_float_unit(raw.get("nrrsrq")),
+                nr_bler=raw.get("nrbler"),
+                nr_cqi0=_parse_int(raw.get("nrcqi0")),
+                nr_cqi1=_parse_int(raw.get("nrcqi1")),
             )
 
         return self._execute("device.signal", op, retryable=True)
@@ -339,6 +424,12 @@ class RouterService:
                 support_mode=raw.get("supportmode"),
                 work_mode=raw.get("workmode"),
                 uptime_seconds=_parse_int(raw.get("uptime")),
+                parameter_version=raw.get("ParameterVersion"),
+                ini_version=raw.get("iniversion"),
+                mccmnc=raw.get("Mccmnc"),
+                subnet_mask=raw.get("submask"),
+                spread_name_en=raw.get("spreadname_en"),
+                spread_name_zh=raw.get("spreadname_zh"),
             )
             if include_identifiers:
                 info.serial_number = raw.get("SerialNumber")
@@ -350,6 +441,16 @@ class RouterService:
                 info.mac_address_2 = raw.get("MacAddress2")
                 info.wan_ip_address = raw.get("WanIPAddress")
                 info.wan_ipv6_address = raw.get("WanIPv6Address")
+                info.wifi_mac_address_1 = raw.get("WifiMacAddrWl0")
+                info.wifi_mac_address_2 = raw.get("WifiMacAddrWl1")
+                info.imei_svn = raw.get("ImeiSvn")
+                try:
+                    extra = client.system.deviceinfoex()
+                except Exception:
+                    extra = {}
+                if isinstance(extra, dict):
+                    info.friendly_name = extra.get("FriendlyName")
+                    info.device_icon_type = extra.get("DeviceIconType")
             return info
 
         return self._execute("device.information", op, retryable=True)
@@ -359,6 +460,7 @@ class RouterService:
             status = client.monitoring.status()
             plmn = client.net.current_plmn()
             mode = client.net.net_mode()
+            register = client.net.register()
             return NetworkStatusResponse(
                 connection_status=status.get("ConnectionStatus"),
                 service_status=status.get("ServiceStatus"),
@@ -372,6 +474,36 @@ class RouterService:
                 plmn_name=plmn.get("FullName") or plmn.get("ShortName"),
                 rat=plmn.get("Rat"),
                 network_mode=_mode_name(mode.get("NetworkMode", "")),
+                wifi_connection_status=status.get("WifiConnectionStatus"),
+                signal_icon=_parse_int(status.get("SignalIcon")),
+                service_domain=status.get("CurrentServiceDomain"),
+                battery_status=status.get("BatteryStatus"),
+                battery_level=_parse_int(status.get("BatteryLevel")),
+                battery_percent=_parse_int(status.get("BatteryPercent")),
+                battery_charger_type=status.get("BatteryChargerType"),
+                simlock_status=status.get("simlockStatus"),
+                primary_dns=status.get("PrimaryDns"),
+                secondary_dns=status.get("SecondaryDns"),
+                primary_ipv6_dns=status.get("PrimaryIPv6Dns"),
+                secondary_ipv6_dns=status.get("SecondaryIPv6Dns"),
+                wifi_frequency=status.get("wififrequence"),
+                flymode=status.get("flymode"),
+                total_wifi_users=_parse_int(status.get("TotalWifiUser")),
+                current_network_type_ex=status.get("CurrentNetworkTypeEx"),
+                max_signal=_parse_int(status.get("maxsignal")),
+                wifi_indoor_only=status.get("wifiindooronly"),
+                cell_roam=status.get("cellroam"),
+                classify=status.get("classify"),
+                usb_up=status.get("usbup"),
+                wifi_switch_status=status.get("wifiswitchstatus"),
+                speed_limit_status=status.get("speedLimitStatus"),
+                poor_signal_status=status.get("poorSignalStatus"),
+                signal_icon_nr=_parse_int(status.get("SignalIconNr")),
+                endc_status=status.get("EndcStatus"),
+                hvdcp_online=status.get("hvdcp_online"),
+                registration_mode=register.get("Mode"),
+                registration_plmn=register.get("Plmn"),
+                registration_rat=register.get("Rat"),
             )
 
         return self._execute("network.status", op, retryable=True)
@@ -392,9 +524,287 @@ class RouterService:
                 month_download_bytes=_parse_int(month.get("CurrentMonthDownload")),
                 month_upload_bytes=_parse_int(month.get("CurrentMonthUpload")),
                 current_day_used_bytes=_parse_int(month.get("CurrentDayUsed")),
+                month_duration_seconds=_parse_int(month.get("MonthDuration")),
+                month_last_clear_time=month.get("MonthLastClearTime"),
+                current_day_duration_seconds=_parse_int(month.get("CurrentDayDuration")),
+                show_traffic=traffic.get("showtraffic"),
             )
 
         return self._execute("monitoring.traffic", op, retryable=True)
+
+    def get_basic_info(self) -> BasicInfoResponse:
+        def op(client: Any) -> BasicInfoResponse:
+            raw = client.device.basic_information()
+            boot = client.device.boot_time()
+            return BasicInfoResponse(
+                classify=raw.get("classify"),
+                multimode=raw.get("multimode"),
+                device_name=raw.get("devicename"),
+                spread_name_en=raw.get("spreadname_en"),
+                spread_name_zh=raw.get("spreadname_zh"),
+                sim_save_pin_enable=_bool_str(raw.get("sim_save_pin_enable")),
+                boot_time=boot.get("boot_time") if isinstance(boot, dict) else None,
+            )
+
+        return self._execute("device.basic_information", op, retryable=True)
+
+    def get_cells(self) -> CellsResponse:
+        def op(client: Any) -> CellsResponse:
+            cell = client.net.cell_info()
+            nbr = client.device.nbr_cell_info()
+            sec = client.device.sec_cell_info()
+            return CellsResponse(
+                serving_cell_id=cell.get("cellinfo"),
+                lac=cell.get("lac"),
+                neighbor_lte=_split_entries(nbr.get("nbrcell_ltelist")),
+                neighbor_nr=_split_entries(nbr.get("nbrcell_nrlist")),
+                secondary_lte=_split_entries(sec.get("lteseccell_list")),
+                secondary_nr=_split_entries(sec.get("nrseccell_list")),
+            )
+
+        return self._execute("device.cells", op, retryable=True)
+
+    def get_best_position(self) -> BestPositionResponse:
+        def op(client: Any) -> BestPositionResponse:
+            status = client.monitoring.best_position_status()
+            remind = client.monitoring.best_signal_position_remind()
+            result = client.monitoring.best_position_result()
+            result_v2 = client.monitoring.best_position_result_v2()
+            return BestPositionResponse(
+                func_status=status.get("funcStatus"),
+                remind_best_signal=remind.get("bestSignalPositionRemind"),
+                remind_poor_signal=remind.get("poorSignalStatusRemind"),
+                result=result if isinstance(result, dict) else {},
+                result_v2=result_v2 if isinstance(result_v2, dict) else {},
+            )
+
+        return self._execute("monitoring.best_position", op, retryable=True)
+
+    def get_data_limit(self) -> DataLimitResponse:
+        def op(client: Any) -> DataLimitResponse:
+            raw = client.monitoring.start_date()
+            return DataLimitResponse(
+                start_day=_parse_int(raw.get("StartDay")),
+                data_limit=raw.get("DataLimit"),
+                data_limit_awoke=raw.get("DataLimitAwoke"),
+                month_threshold_percent=_parse_int(raw.get("MonthThreshold")),
+                day_threshold_percent=_parse_int(raw.get("DayThreshold")),
+                set_month_data=raw.get("SetMonthData"),
+                traffic_max_limit=raw.get("trafficmaxlimit"),
+                turnoff_data_enable=raw.get("turnoffdataenable"),
+                turnoff_data_switch=raw.get("turnoffdataswitch"),
+                turnoff_data_flag=raw.get("turnoffdataflag"),
+            )
+
+        return self._execute("monitoring.start_date", op, retryable=True)
+
+    def get_dialup_connection(self) -> DialupConnectionResponse:
+        def op(client: Any) -> DialupConnectionResponse:
+            raw = client.dial_up.connection()
+            retry = client.dial_up.apn_retry()
+            return DialupConnectionResponse(
+                roam_auto_connect_enable=raw.get("RoamAutoConnectEnable"),
+                max_idle_time=_parse_int(raw.get("MaxIdelTime")),
+                connect_mode=raw.get("ConnectMode"),
+                mtu=_parse_int(raw.get("MTU")),
+                auto_dial_switch=raw.get("auto_dial_switch"),
+                pdp_always_on=raw.get("pdp_always_on"),
+                apn_retry_status=retry.get("retrystatus") if isinstance(retry, dict) else None,
+            )
+
+        return self._execute("dialup.connection", op, retryable=True)
+
+    def get_dialup_profiles(self) -> DialupProfilesResponse:
+        def op(client: Any) -> DialupProfilesResponse:
+            raw = client.dial_up.profiles()
+            profiles = [
+                DialupProfileResponse(
+                    index=_parse_int(p.get("Index")),
+                    is_valid=_bool_str(p.get("IsValid")),
+                    name=p.get("Name"),
+                    apn_name=p.get("ApnName"),
+                    apn_is_static=p.get("ApnIsStatic"),
+                    auth_mode=p.get("AuthMode"),
+                    ip_type=p.get("iptype"),
+                    read_only=p.get("ReadOnly"),
+                )
+                for p in _entries(raw, "Profiles", "Profile")
+            ]
+            return DialupProfilesResponse(
+                current_profile=_parse_int(raw.get("CurrentProfile")),
+                profiles=profiles,
+            )
+
+        return self._execute("dialup.profiles", op, retryable=True)
+
+    def get_dhcp(self) -> DhcpResponse:
+        def op(client: Any) -> DhcpResponse:
+            settings = client.dhcp.settings()
+            switch = client.dhcp.feature_switch()
+            return DhcpResponse(
+                enabled=settings.dhcp_status,
+                ip_address=settings.dhcp_ip_address,
+                netmask=settings.dhcp_lan_netmask,
+                start_ip_address=settings.dhcp_start_ip_address,
+                end_ip_address=settings.dhcp_end_ip_address,
+                lease_time_seconds=settings.dhcp_lease_time,
+                dns_enabled=settings.dns_status,
+                primary_dns=settings.primary_dns,
+                secondary_dns=settings.secondary_dns,
+                show_dns_setting=settings.show_dns_setting,
+                feature_switch=DhcpFeatureSwitchResponse(
+                    submask_editable=switch.get("submask_editable"),
+                    lanip_private_check_enable=switch.get("lanip_private_check_enable"),
+                    dhcpsdns_display=switch.get("dhcpsdns_display"),
+                    dhcps_ipallconfig_display=switch.get("dhcps_ipallconfig_display"),
+                    staticarp_display=switch.get("staticarp_display"),
+                ),
+            )
+
+        return self._execute("dhcp.settings", op, retryable=True)
+
+    def get_static_arp(self) -> StaticArpResponse:
+        def op(client: Any) -> StaticArpResponse:
+            raw = client.dhcp.static_arp_info()
+            entries = _entries(raw, "staticarps") if isinstance(raw, dict) else _entries(raw)
+            bindings = [
+                {str(k): (None if v is None else str(v)) for k, v in entry.items()}
+                for entry in entries
+            ]
+            return StaticArpResponse(bindings=bindings)
+
+        return self._execute("dhcp.static_arp_info", op, retryable=True)
+
+    def get_hosts(self) -> HostsResponse:
+        def op(client: Any) -> HostsResponse:
+            raw = client.system.hostinfo()
+            host_dicts = raw if isinstance(raw, list) else _entries(raw, "Hosts", "Host")
+            hosts = [
+                HostResponse(
+                    ip_address=h.get("IPAddress"),
+                    ipv6_address=h.get("IPv6Address"),
+                    mac_address=h.get("MACAddress"),
+                    host_name=h.get("HostName"),
+                    interface_type=h.get("InterfaceType"),
+                    address_source=h.get("AddressSource"),
+                    active=_bool_str(h.get("Active")),
+                    wlan_active=_bool_str(h.get("WlanActive")),
+                    is_guest=_bool_str(h.get("IsGuest")),
+                    associated_time=str(h.get("AssociatedTime")) if h.get("AssociatedTime") is not None else None,
+                    lease_time=str(h.get("LeaseTime")) if h.get("LeaseTime") is not None else None,
+                    up_rate_bps=_parse_int(h.get("UpRate")),
+                    down_rate_bps=_parse_int(h.get("DownRate")),
+                    tx_kbytes=_parse_int(h.get("TxKBytes")),
+                    rx_kbytes=_parse_int(h.get("RxKBytes")),
+                )
+                for h in host_dicts
+                if isinstance(h, dict)
+            ]
+            return HostsResponse(hosts=hosts)
+
+        return self._execute("system.hostinfo", op, retryable=True)
+
+    def get_sim_status(self) -> SimStatusResponse:
+        def op(client: Any) -> SimStatusResponse:
+            pin = client.pin.status()
+            lock = client.pin.simlock()
+            return SimStatusResponse(
+                sim_state=pin.get("SimState"),
+                pin_opt_state=pin.get("PinOptState"),
+                sim_pin_times_remaining=_parse_int(pin.get("SimPinTimes")),
+                sim_puk_times_remaining=_parse_int(pin.get("SimPukTimes")),
+                checkbox_checked=pin.get("Checkboxchecked"),
+                simlock_enable=lock.get("SimLockEnable"),
+                simlock_remain_times=_parse_int(lock.get("SimLockRemainTimes")),
+                simlock_version=lock.get("SimLockVersion"),
+            )
+
+        return self._execute("pin.status", op, retryable=True)
+
+    def get_time(self) -> TimeResponse:
+        def op(client: Any) -> TimeResponse:
+            info = client.s_ntp.timeinfo()
+            switch = client.s_ntp.sntpswitch()
+            return TimeResponse(
+                sntp_enabled=switch.get("SntpSwitch"),
+                sync_status=info.get("syncstatus"),
+                time_sync_status=info.get("time_sync_status"),
+                current_local_time=info.get("currentlocaltime"),
+                local_timezone_name=info.get("localtimezonename"),
+                current_timezone=info.get("currenttimezone"),
+                timezone_idx=_parse_int(info.get("timezoneidx")),
+                first_server=info.get("firstserver"),
+                second_server=info.get("secondserver"),
+            )
+
+        return self._execute("sntp.timeinfo", op, retryable=True)
+
+    def get_wlan_info(self) -> WlanInfoResponse:
+        def op(client: Any) -> WlanInfoResponse:
+            multi_switch = client.wlan.multi_switch_settings()
+            radios_raw = client.wlan.status_switch_settings()
+            basic = client.wlan.multi_basic_settings()
+            security = client.wlan.multi_security_settings_ex()
+
+            radios = [
+                WlanRadioResponse(
+                    index=_parse_int(r.get("index")),
+                    enabled=_bool_str(r.get("wifienable")),
+                    mode_list=r.get("ModeList"),
+                    restrict_state=r.get("RestrictState"),
+                )
+                for r in _entries(radios_raw, "radios", "radio")
+            ]
+
+            networks: dict[int, WlanNetworkResponse] = {}
+            for entry in _entries(basic, "Ssids", "Ssid"):
+                idx = _parse_int(entry.get("Index"))
+                if idx is None:
+                    continue
+                networks[idx] = WlanNetworkResponse(
+                    index=idx,
+                    enabled=_bool_str(entry.get("WifiEnable")),
+                    ssid=entry.get("WifiSsid"),
+                    broadcast=_bool_str(entry.get("WifiBroadcast")),
+                    auth_mode=entry.get("WifiAuthmode"),
+                    wpa_encryption_modes=entry.get("WifiWpaencryptionmodes"),
+                    is_guest_network=_bool_str(entry.get("wifiisguestnetwork")),
+                    guest_off_time=_parse_int(entry.get("wifiguestofftime")),
+                )
+            for entry in _entries(security, "ssids", "ssid"):
+                idx = _parse_int(entry.get("Index"))
+                if idx is None:
+                    continue
+                network = networks.setdefault(idx, WlanNetworkResponse(index=idx))
+                network.enabled = _bool_str(entry.get("WifiEnable")) or network.enabled
+                network.channel = _parse_int(entry.get("WifiChannel"))
+                network.bandwidth = entry.get("wifibandwidth")
+                network.mode = entry.get("WifiMode")
+                network.pmf_switch = entry.get("pmf_switch")
+                network.isolate = entry.get("WifiIsolate")
+
+            return WlanInfoResponse(
+                multi_ssid_status=multi_switch.get("multissidstatus") if isinstance(multi_switch, dict) else None,
+                radios=radios,
+                networks=[networks[k] for k in sorted(networks)],
+            )
+
+        return self._execute("wlan.info", op, retryable=True)
+
+    def get_update_status(self) -> UpdateStatusResponse:
+        def op(client: Any) -> UpdateStatusResponse:
+            raw = client.online_update.status()
+            return UpdateStatusResponse(
+                current_component_status=_parse_int(raw.get("CurrentComponentStatus")),
+                current_component_index=_parse_int(raw.get("CurrentComponentIndex")),
+                total_components=_parse_int(raw.get("TotalComponents")),
+                download_progress=_parse_int(raw.get("DownloadProgress")),
+                upgrade_type=raw.get("upgradetype"),
+                forced_update=raw.get("forcedupdate"),
+                autodownload=raw.get("autodownload"),
+            )
+
+        return self._execute("online_update.status", op, retryable=True)
 
     # -- SMS ------------------------------------------------------------------
 

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.auth import Principal, require_scope
 from app.config import Scope
-from app.schemas import ControlResponse, DeviceInfoResponse, SignalResponse
+from app.schemas import BasicInfoResponse, CellsResponse, ControlResponse, DeviceInfoResponse, SignalResponse
 
 router = APIRouter(prefix="/api/v1/device", tags=["device"])
 
@@ -14,9 +14,9 @@ def signal(request: Request, _p: Principal = Depends(require_scope(Scope.STATUS_
     return request.app.state.router_service.get_signal()
 
 
-@router.get("", response_model=DeviceInfoResponse)
+@router.get("", response_model=DeviceInfoResponse, response_model_exclude_none=True)
 def device_info(request: Request, _p: Principal = Depends(require_scope(Scope.STATUS_READ))) -> DeviceInfoResponse:
-    """Curated device info; identifiers are stripped for this scope."""
+    """Curated device info; identifier fields are omitted entirely at this scope."""
     return request.app.state.router_service.get_device_info(include_identifiers=False)
 
 
@@ -25,6 +25,16 @@ def device_identifiers(
     request: Request, _p: Principal = Depends(require_scope(Scope.IDENTIFIERS_READ))
 ) -> DeviceInfoResponse:
     return request.app.state.router_service.get_device_info(include_identifiers=True)
+
+
+@router.get("/basic-info", response_model=BasicInfoResponse)
+def basic_info(request: Request, _p: Principal = Depends(require_scope(Scope.STATUS_READ))) -> BasicInfoResponse:
+    return request.app.state.router_service.get_basic_info()
+
+
+@router.get("/cells", response_model=CellsResponse)
+def cells(request: Request, _p: Principal = Depends(require_scope(Scope.STATUS_READ))) -> CellsResponse:
+    return request.app.state.router_service.get_cells()
 
 
 @router.post("/reboot", response_model=ControlResponse, status_code=202)

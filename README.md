@@ -55,6 +55,7 @@ Configuration is provided through environment variables, typically in a local `.
 ## Quick start
 
 ```bash
+git clone --recurse-submodules <this-repo-url>   # or later: git submodule update --init
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
@@ -65,6 +66,8 @@ chmod 600 tokens.json
 
 .venv/bin/python -m app                  # serves on BIND_HOST:BIND_PORT
 ```
+
+`requirements.txt` installs the vendored `huawei-lte-api` fork under `lib/huawei-lte-api` in editable mode, so device-specific library fixes in this repository are used rather than the PyPI release.
 
 For production, copy `systemd/huawei-router-api.service.example` to `/etc/systemd/system/` (adjust `User=`, `WorkingDirectory=`, and the paths in it), then:
 
@@ -108,9 +111,22 @@ Missing or invalid token → `401 {"error":{"code":"unauthorized",...}}`; valid 
 | `GET /health/ready` | any token | Router reachable from this host (probe cached/throttled) |
 | `GET /device/signal` | `status:read` | RSRP/RSRQ/RSSI/SINR (parsed numbers), band, PLMN |
 | `GET /device` | `status:read` | Curated device info (identifiers stripped) |
+| `GET /device/basic-info` | `status:read` | Basic device info and boot time |
+| `GET /device/cells` | `status:read` | Serving, neighbouring, and secondary LTE/NR cells |
 | `GET /device/identifiers` | `identifiers:read` | Device info including IMEI/IMSI/ICCID/MSISDN/MACs |
 | `GET /network/status` | `status:read` | Connection/SIM/WiFi/PLMN/network mode |
 | `GET /monitoring/traffic` | `status:read` | Current and monthly traffic counters |
+| `GET /monitoring/data-limit` | `status:read` | Monthly/daily traffic-limit settings |
+| `GET /monitoring/best-position` | `status:read` | Best-signal-position feature status and last results |
+| `GET /dialup/connection` | `status:read` | Dial-up connection settings and APN-retry status |
+| `GET /dialup/profiles` | `status:read` | Dial-up profiles (credentials never exposed) |
+| `GET /dhcp` | `status:read` | DHCP server settings and feature switches |
+| `GET /dhcp/static-arp` | `identifiers:read` | Static ARP/DHCP bindings |
+| `GET /hosts` | `identifiers:read` | Connected LAN hosts (whitelisted fields only) |
+| `GET /sim/status` | `status:read` | SIM/PIN/SIMLock state |
+| `GET /time` | `status:read` | SNTP status, servers, and timezone |
+| `GET /wlan` | `status:read` | Radios and WLAN networks (keys/passwords never exposed) |
+| `GET /system/update-status` | `status:read` | Firmware update component status (read-only; never triggers an update) |
 | `GET /network/bands` | `status:read` | Current LTE bandlock plus device-supported bands/modes |
 | `PUT /network/bands` | `control` | Change LTE bandlock (see below) |
 | `POST /network/reconnect` | `control` | Drop and re-register on the network (**202**) |
@@ -174,4 +190,4 @@ Tests use fakes — no router needed. They cover token scopes, bandlock masking/
 
 ## Credits
 
-Built on top of [`huawei-lte-api`](https://github.com/Salamek/huawei-lte-api), which provides the underlying router communication. Device and firmware compatibility questions belong to that project; this service adds the HTTP API, authentication/authorization, session management, and response normalization described above.
+Built on top of [`huawei-lte-api`](https://github.com/Salamek/huawei-lte-api), which provides the underlying router communication. This repository uses a fork of that library as a git submodule under `lib/huawei-lte-api` (installed in editable mode via `requirements.txt`) containing device-specific fixes and additional read endpoints; remaining device and firmware compatibility questions belong to the upstream project. This service adds the HTTP API, authentication/authorization, session management, and response normalization described above.

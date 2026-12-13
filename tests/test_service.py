@@ -80,6 +80,17 @@ def make_fake_factory(state: dict):
             device=SimpleNamespace(
                 signal=signal,
                 information=lambda: {"DeviceName": "FakeCPE", "Imei": "123456789012345", "uptime": "100"},
+                basic_information=lambda: {
+                    "classify": "cpe",
+                    "multimode": "1",
+                    "devicename": "FakeCPE",
+                    "spreadname_en": "Fake CPE",
+                    "spreadname_zh": "Fake CPE",
+                    "sim_save_pin_enable": "0",
+                },
+                boot_time=lambda: {"boot_time": "2026-01-01 00:00:00"},
+                nbr_cell_info=lambda: {"nbrcell_ltelist": "6300,B20,10,-71dBm;;100,B1,364,-74dBm;", "nbrcell_nrlist": None},
+                sec_cell_info=lambda: {"lteseccell_list": "100,B1,20MHz,364,-74dBm;", "nrseccell_list": None},
                 set_control=lambda control: state.__setitem__("control", control),
             ),
             sms=SimpleNamespace(
@@ -98,11 +109,130 @@ def make_fake_factory(state: dict):
                 net_mode_list=net_mode_list,
                 set_net_mode=set_net_mode,
                 reconnect=lambda: "OK",
+                register=lambda: {"Mode": "0", "Plmn": "26202", "Rat": "7"},
+                cell_info=lambda: {"cellinfo": "014D2307", "lac": "BBA3"},
             ),
             monitoring=SimpleNamespace(
                 status=lambda: {"ConnectionStatus": "1", "CurrentNetworkType": "LTE", "WifiStatus": "1"},
                 traffic_statistics=lambda: {"CurrentDownload": "1000", "TotalDownload": "2000"},
                 month_statistics=lambda: {"CurrentMonthDownload": "3000"},
+                start_date=lambda: {"StartDay": "1", "DataLimit": "0MB", "MonthThreshold": "90", "DayThreshold": "90"},
+                best_position_status=lambda: {"funcStatus": "0"},
+                best_position_result=lambda: {},
+                best_position_result_v2=lambda: {},
+                best_signal_position_remind=lambda: {"bestSignalPositionRemind": "0", "poorSignalStatusRemind": "1"},
+            ),
+            dial_up=SimpleNamespace(
+                connection=lambda: {
+                    "RoamAutoConnectEnable": "0",
+                    "MaxIdelTime": "0",
+                    "ConnectMode": "0",
+                    "MTU": "1500",
+                    "auto_dial_switch": "1",
+                    "pdp_always_on": "0",
+                },
+                apn_retry=lambda: {"retrystatus": "0"},
+                profiles=lambda: {
+                    "CurrentProfile": "1",
+                    "Profiles": {
+                        "Profile": [
+                            {
+                                "Index": "1",
+                                "IsValid": "1",
+                                "Name": "fake-apn",
+                                "ApnName": "fake-apn",
+                                "ApnIsStatic": "0",
+                                "AuthMode": "0",
+                                "iptype": "1",
+                                "ReadOnly": "0",
+                                "Username": "secret-user",
+                                "Password": "secret-pass",
+                            }
+                        ]
+                    },
+                },
+            ),
+            dhcp=SimpleNamespace(
+                settings=lambda: SimpleNamespace(
+                    dhcp_status=True,
+                    dhcp_ip_address="192.168.8.1",
+                    dhcp_lan_netmask="255.255.255.0",
+                    dhcp_start_ip_address="192.168.8.100",
+                    dhcp_end_ip_address="192.168.8.200",
+                    dhcp_lease_time=86400,
+                    dns_status=True,
+                    primary_dns="1.1.1.1",
+                    secondary_dns="8.8.8.8",
+                    show_dns_setting=None,
+                ),
+                feature_switch=lambda: {"submask_editable": "0"},
+                static_arp_info=lambda: {"staticarps": None},
+            ),
+            system=SimpleNamespace(
+                hostinfo=lambda: [
+                    {
+                        "IPAddress": "192.168.8.50",
+                        "MACAddress": "AA:BB:CC:DD:EE:FF",
+                        "HostName": "laptop",
+                        "Active": "1",
+                        "WlanActive": "1",
+                        "UpRate": "1234",
+                        "DownRate": "5678",
+                        "SerialNumber": "should-not-leak",
+                        "Cookie": "should-not-leak",
+                    }
+                ],
+                deviceinfoex=lambda: {"FriendlyName": "FakeCPE", "DeviceIconType": "router"},
+            ),
+            pin=SimpleNamespace(
+                status=lambda: {"SimState": "257", "PinOptState": "258", "SimPinTimes": "3", "SimPukTimes": "10", "Checkboxchecked": "1"},
+                simlock=lambda: {"SimLockEnable": "0", "SimLockRemainTimes": "10", "SimLockVersion": "5"},
+            ),
+            s_ntp=SimpleNamespace(
+                timeinfo=lambda: {"syncstatus": "Synchronized", "currentlocaltime": "2026-01-01T00:00:00", "firstserver": "ntp.example"},
+                sntpswitch=lambda: {"SntpSwitch": "1"},
+            ),
+            wlan=SimpleNamespace(
+                multi_switch_settings=lambda: {"multissidstatus": "1"},
+                status_switch_settings=lambda: {"radios": {"radio": [{"index": "0", "wifienable": "1", "ModeList": "auto", "RestrictState": "0", "ID": "secret-id"}]}},
+                multi_basic_settings=lambda: {
+                    "Ssids": {
+                        "Ssid": [
+                            {
+                                "Index": "0",
+                                "WifiEnable": "1",
+                                "WifiSsid": "fake-ssid",
+                                "WifiBroadcast": "1",
+                                "WifiAuthmode": "WPA2PSK",
+                                "WifiWpaencryptionmodes": "AES",
+                                "wifiisguestnetwork": "0",
+                                "wifiguestofftime": "0",
+                                "WifiWpapsk": "secret-wifi-pass",
+                                "WifiWepKey1": "secret-wep",
+                                "WifiRadiusKey": "secret-radius",
+                                "WifiMac": "AA:BB:CC:DD:EE:FF",
+                            }
+                        ]
+                    }
+                },
+                multi_security_settings_ex=lambda: {
+                    "ssids": {
+                        "ssid": [
+                            {
+                                "Index": "0",
+                                "WifiEnable": "1",
+                                "WifiChannel": "6",
+                                "wifibandwidth": "20MHz",
+                                "WifiMode": "11bgn",
+                                "pmf_switch": "0",
+                                "WifiIsolate": "0",
+                            }
+                        ]
+                    }
+                },
+            ),
+            online_update=SimpleNamespace(
+                status=lambda: {"CurrentComponentStatus": "12", "TotalComponents": "1", "DownloadProgress": "0", "upgradetype": "0", "forcedupdate": "0", "autodownload": "0"}
             ),
         )
         handle = FakeHandle(state["enter_error"] if state.get("enter_error") else client)
@@ -181,6 +311,60 @@ def test_lock_timeout_raises_busy():
             service.get_signal()
     finally:
         service._lock.release()
+
+
+def test_cells_splits_semicolon_entries():
+    state: dict = {}
+    service = RouterService(make_settings(), client_factory=make_fake_factory(state))
+    result = service.get_cells()
+    assert result.serving_cell_id == "014D2307"
+    assert result.neighbor_lte == ["6300,B20,10,-71dBm", "100,B1,364,-74dBm"]
+    assert result.neighbor_nr == []
+    assert result.secondary_lte == ["100,B1,20MHz,364,-74dBm"]
+
+
+def test_dialup_profiles_never_expose_credentials():
+    state: dict = {}
+    service = RouterService(make_settings(), client_factory=make_fake_factory(state))
+    result = service.get_dialup_profiles()
+    dumped = str(result.model_dump())
+    assert "secret-user" not in dumped
+    assert "secret-pass" not in dumped
+    assert not hasattr(result.profiles[0], "username")
+    assert result.profiles[0].apn_name == "fake-apn"
+
+
+def test_wlan_info_merges_ssids_and_never_exposes_keys():
+    state: dict = {}
+    service = RouterService(make_settings(), client_factory=make_fake_factory(state))
+    result = service.get_wlan_info()
+    dumped = str(result.model_dump())
+    for secret in ("secret-wifi-pass", "secret-wep", "secret-radius", "secret-id"):
+        assert secret not in dumped
+    assert len(result.networks) == 1
+    network = result.networks[0]
+    assert network.ssid == "fake-ssid"
+    assert network.channel == 6
+    assert network.bandwidth == "20MHz"
+    assert network.enabled is True
+
+
+def test_hosts_whitelist_excludes_serial_and_cookie():
+    state: dict = {}
+    service = RouterService(make_settings(), client_factory=make_fake_factory(state))
+    result = service.get_hosts()
+    dumped = str(result.model_dump())
+    assert "should-not-leak" not in dumped
+    assert result.hosts[0].ip_address == "192.168.8.50"
+    assert result.hosts[0].up_rate_bps == 1234
+
+
+def test_network_status_includes_registration():
+    state: dict = {}
+    service = RouterService(make_settings(), client_factory=make_fake_factory(state))
+    result = service.get_network_status()
+    assert result.registration_mode == "0"
+    assert result.registration_rat == "7"
 
 
 def test_sms_list_normalizes_single_dict_message():

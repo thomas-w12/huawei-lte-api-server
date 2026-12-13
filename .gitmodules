@@ -1,0 +1,3 @@
+[submodule "lib/huawei-lte-api"]
+	path = lib/huawei-lte-api
+	url = https://github.com/thomas-w12/huawei-lte-api.git
