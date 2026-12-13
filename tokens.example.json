@@ -1,0 +1,17 @@
+[
+  {
+    "name": "admin",
+    "token": "change-me-generate-a-long-random-token",
+    "scopes": ["status:read", "sms:read", "sms:send", "sms:manage", "control", "identifiers:read"]
+  },
+  {
+    "name": "sms",
+    "token_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "scopes": ["status:read", "sms:read", "sms:send"]
+  },
+  {
+    "name": "monitor",
+    "token": "change-me-another-random-token",
+    "scopes": ["status:read"]
+  }
+]

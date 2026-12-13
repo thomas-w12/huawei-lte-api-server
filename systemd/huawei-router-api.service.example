@@ -1,0 +1,21 @@
+[Unit]
+Description=Huawei LTE Router API service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Adjust User/WorkingDirectory to your deployment. The .env file must be
+# readable by this user (chmod 600) and contains router + token secrets.
+User=ubuntu
+WorkingDirectory=/home/ubuntu/dev/huawei-lte-api-server
+EnvironmentFile=/home/ubuntu/dev/huawei-lte-api-server/.env
+ExecStart=/home/ubuntu/dev/huawei-lte-api-server/.venv/bin/python -m app
+Restart=on-failure
+RestartSec=5
+# Exactly one worker: the router allows one admin session and the
+# huawei-lte-api Connection is not thread-safe (RouterService serializes).
+# app.main enforces workers=1.
+
+[Install]
+WantedBy=multi-user.target
