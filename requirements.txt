@@ -2,6 +2,6 @@ fastapi==0.168.0
 uvicorn[standard]==0.56.0
 pydantic==2.14.4
 pydantic-settings==2.16.4
--e ./lib/huawei-lte-api
+huawei-lte-api==3.1.0
 requests[socks]==2.34.2
 python-dotenv==1.2.4
